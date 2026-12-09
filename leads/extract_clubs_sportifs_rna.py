@@ -47,14 +47,23 @@ DATASET_ID = "repertoire-national-des-associations-ile-de-france"
 API_DATASET_INFO = f"{BASE_URL}/api/explore/v2.1/catalog/datasets/{DATASET_ID}/"
 API_RECORDS = f"{BASE_URL}/api/explore/v2.1/catalog/datasets/{DATASET_ID}/records"
 
-# Mots-clés par défaut pour repérer un objet social "sport"
+# Mots-clés par défaut pour repérer un objet social "sport". NB: "club" et
+# "sport"/"sportif"/"sportive" seuls ont été retirés — trop génériques, ils
+# faisaient remonter des associations non sportives (club du 3e âge,
+# ciné-club, club de bridge...) qui n'ont pas de vraie cotisation sportive à
+# gérer. On ne garde que des disciplines précises ; "sport" seul reste
+# toléré mais est systématiquement recoupé côté CRM (voir
+# STRICT_SPORT_KEYWORDS / NON_SPORT_EXCLUDE_KEYWORDS dans
+# backend/routers/admin.py) avant d'être considéré comme qualifié.
 DEFAULT_KEYWORDS = [
-    "sport", "sportif", "sportive", "club", "football", "tennis", "judo",
+    "sportif", "sportive", "football", "tennis", "judo",
     "rugby", "basket", "handball", "natation", "athlétisme", "athletisme",
-    "danse", "gymnastique", "cyclisme", "vélo", "velo", "yoga", "fitness",
+    "danse sportive", "gymnastique", "cyclisme", "vélo", "velo", "vtt",
     "musculation", "karaté", "karate", "boxe", "escalade", "voile", "golf",
     "équitation", "equitation", "escrime", "aviron", "randonnée", "randonnee",
     "pétanque", "petanque", "badminton", "volley", "roller", "skate",
+    "taekwondo", "aïkido", "aikido", "arts martiaux", "lutte", "triathlon",
+    "ski", "plongée", "plongee", "squash", "padel", "escrime", "tir sportif",
 ]
 
 # Départements d'Île-de-France (utilisés par défaut pour partitionner les
@@ -67,6 +76,15 @@ IDF_DEPARTEMENTS = ["75", "77", "78", "91", "92", "93", "94", "95"]
 # divers qui utilisent le mot "sport" au sens large, etc.)
 EXCLUDE_KEYWORDS = [
     "anciens combattants",  # associations d'anciens combattants qui parlent parfois de "sport"
+    "comité des fêtes", "comite des fetes", "comité de quartier", "comite de quartier",
+    "parents d'élèves", "parents d'eleves", "fcpe", "chorale", "harmonie municipale",
+    "théâtre", "theatre", "ciné-club", "cine-club", "cinéma", "cinema",
+    "bibliothèque", "bibliotheque", "jardins partagés", "jardin partagé", "jardins partages",
+    "don du sang", "radio associative", "épicerie solidaire", "epicerie solidaire",
+    "troisième âge", "troisieme age", "anciens élèves", "anciens eleves",
+    "amicale du personnel", "comité d'entreprise", "comite d'entreprise",
+    "secours catholique", "croix rouge", "restos du c", "protection civile",
+    "sapeurs-pompiers",
 ]
 
 

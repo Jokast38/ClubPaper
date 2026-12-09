@@ -31,6 +31,60 @@ logger = logging.getLogger(__name__)
 MONTHLY_PRICE_EUR = 19.99
 PRO_MONTHLY_PRICE_EUR = 29.99
 
+# Lead-quality filter (manual cleanup of the RNA/CSV bulk imports): the import
+# keeps a lead whose "objet" free-text field contains a generic word like
+# "club", "sport" or "association" — too broad on its own, since it also
+# matches social/cultural associations with no real paying membership to
+# manage (ciné-club, club du 3e âge, amicale du personnel...). A lead is
+# flagged for review when either (a) its name/description hits a known
+# non-sport pattern, or (b) it never mentions an actual sport discipline —
+# only the generic words that got it through the import filter in the first
+# place. This never deletes anything by itself; it only surfaces candidates
+# in the leads list so an admin can bulk-delete the ones that are wrong.
+STRICT_SPORT_KEYWORDS = [
+    "football", "foot", "futsal", "tennis", "judo", "rugby", "basket", "hand-ball",
+    "handball", "natation", "aquatique", "athlétisme", "athletisme", "gymnastique",
+    "cyclisme", "vélo", "velo", "vtt", "karaté", "karate", "taekwondo", "aïkido",
+    "aikido", "kick-boxing", "kickboxing", "boxe", "mma", "lutte", "escalade",
+    "voile", "golf", "équitation", "equitation", "poney", "équestre", "equestre",
+    "escrime", "aviron", "kayak", "canoë", "canoe", "pétanque", "petanque",
+    "badminton", "volley", "roller", "skate", "musculation", "fitness", "arts martiaux",
+    "tir à l'arc", "tir sportif", "ski", "plongée", "plongee", "triathlon",
+    "course à pied", "running", "danse sportive", "patinage", "hockey", "rink-hockey",
+    "squash", "padel", "ultimate", "biathlon", "sport",
+]
+NON_SPORT_EXCLUDE_KEYWORDS = [
+    "anciens combattants", "comité des fêtes", "comite des fetes", "comité de quartier",
+    "comite de quartier", "parents d'élèves", "parents d'eleves", "fcpe", "chorale",
+    "harmonie municipale", "théâtre", "theatre", "ciné-club", "cine-club", "cinéma",
+    "cinema", "bibliothèque", "bibliotheque", "jardins partagés", "jardin partagé",
+    "jardins partages", "don du sang", "radio associative", "épicerie solidaire",
+    "epicerie solidaire", "troisième âge", "troisieme age", "anciens élèves",
+    "anciens eleves", "amicale du personnel", "comité d'entreprise", "comite d'entreprise",
+    "secours catholique", "croix rouge", "restos du c", "protection civile",
+    "sapeurs-pompiers",
+]
+
+
+def _lead_quality_filter() -> dict:
+    exclude_re = "|".join(NON_SPORT_EXCLUDE_KEYWORDS)
+    strict_re = "|".join(STRICT_SPORT_KEYWORDS)
+    return {
+        "source": {"$in": ["rna_import", "csv_import"]},
+        "status": {"$nin": ["essai_demarre", "club_actif", "client_payant"]},
+        "claimed_club_id": None,
+        "$or": [
+            {"name": {"$regex": exclude_re, "$options": "i"}},
+            {"description": {"$regex": exclude_re, "$options": "i"}},
+            {
+                "$and": [
+                    {"name": {"$not": {"$regex": strict_re, "$options": "i"}}},
+                    {"description": {"$not": {"$regex": strict_re, "$options": "i"}}},
+                ]
+            },
+        ],
+    }
+
 
 def _club_mrr(club: dict) -> float:
     return PRO_MONTHLY_PRICE_EUR if club.get("plan_tier") == "pro" else MONTHLY_PRICE_EUR
@@ -549,12 +603,17 @@ async def list_leads(
     has_phone: bool = False,
     assigned_to_me: bool = False,
     include_do_not_call: bool = False,
+    quality: str = "",  # "flagged" -> leads suspected of being a non-sport false positive from an import
     page: int = 1,
     page_size: int = 30,
     user: dict = Depends(sales_user),
 ):
     db = get_db()
     query = {}
+    if quality == "flagged":
+        if not user.get("is_platform_admin"):
+            raise HTTPException(403, "Réservé aux administrateurs")
+        query.update(_lead_quality_filter())
     if status:
         query["status"] = status
     if has_phone:
@@ -563,11 +622,17 @@ async def list_leads(
         query["assigned_to_user_id"] = user["id"]
     if q:
         safe = q.strip()
-        query["$or"] = [
+        search_or = [
             {"name": {"$regex": safe, "$options": "i"}},
             {"city": {"$regex": safe, "$options": "i"}},
             {"email": {"$regex": safe, "$options": "i"}},
         ]
+        if "$or" in query:
+            # Combine with the quality filter's own $or (Mongo allows only one
+            # top-level $or key per query dict) instead of overwriting it.
+            query["$and"] = [{"$or": query.pop("$or")}, {"$or": search_or}]
+        else:
+            query["$or"] = search_or
     # Opted-out leads never surface in a call queue (Partie F) — only an admin
     # reviewing compliance can ask to see them explicitly.
     if not (include_do_not_call and user.get("is_platform_admin")):

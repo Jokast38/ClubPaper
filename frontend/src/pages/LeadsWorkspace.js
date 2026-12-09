@@ -49,6 +49,7 @@ export default function LeadsWorkspace() {
   const [status, setStatus] = useState("");
   const [hasPhone, setHasPhone] = useState(false);
   const [assignedToMe, setAssignedToMe] = useState(false);
+  const [qualityFlagged, setQualityFlagged] = useState(false);
   const [q, setQ] = useState("");
   const [detail, setDetail] = useState(null);
   const [tab, setTab] = useState("queue"); // queue | admin
@@ -71,12 +72,13 @@ export default function LeadsWorkspace() {
       params: {
         page: opts.page || page, page_size: PAGE_SIZE,
         status, has_phone: hasPhone, assigned_to_me: assignedToMe, q,
+        quality: qualityFlagged ? "flagged" : "",
       },
     });
     setLeads(data);
   };
 
-  useEffect(() => { load({ page: 1 }); setPage(1); }, [status, hasPhone, assignedToMe]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { load({ page: 1 }); setPage(1); }, [status, hasPhone, assignedToMe, qualityFlagged]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { load(); }, [page]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const t = setTimeout(() => { setPage(1); load({ page: 1 }); }, 350);
@@ -255,6 +257,11 @@ export default function LeadsWorkspace() {
               <input type="checkbox" checked={assignedToMe} onChange={(e) => setAssignedToMe(e.target.checked)} />Mes leads
             </label>
             {user?.is_platform_admin && (
+              <label className="flex items-center gap-2 text-sm text-red-600" data-testid="leads-quality-flagged-toggle">
+                <input type="checkbox" checked={qualityFlagged} onChange={(e) => setQualityFlagged(e.target.checked)} />À vérifier (non sportif ?)
+              </label>
+            )}
+            {user?.is_platform_admin && (
               <Button size="sm" variant="outline" className="rounded-full ml-auto" onClick={previewCampaign} data-testid="leads-preview-campaign-btn">
                 <Eye size={14} className="mr-1.5" />Aperçu de l'email
               </Button>
@@ -339,6 +346,9 @@ export default function LeadsWorkspace() {
                     {lead.phone && <span className="flex items-center gap-1"><Phone size={12} />{lead.phone}</span>}
                     {lead.email && <span className="flex items-center gap-1"><Mail size={12} />{lead.email}</span>}
                   </div>
+                  {qualityFlagged && lead.description && (
+                    <div className="text-xs text-slate-400 truncate mt-0.5">{lead.description}</div>
+                  )}
                 </div>
                 {lead.assigned_to_name && <span className="text-xs text-slate-400 shrink-0 hidden sm:block">{lead.assigned_to_name}</span>}
                 <span className={`pill-tag shrink-0 ${STATUS_CLASS[lead.status] || "status-pending"}`}>{STATUS_LABEL[lead.status] || lead.status}</span>
